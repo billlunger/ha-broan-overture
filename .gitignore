@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# Editor
+.idea/
+.vscode/
+*.swp
+
+# Secrets — never commit
+.env
+.env.*
+*.secret
+
+# Vendor driver bundles — public downloads from broan-nutone.com, not ours to redistribute
+research/control4-driver/Overture-C4-Driver.zip
+research/control4-driver/unpacked/
+research/control4-driver/recovered-src/
+research/elan-driver/Platform_Broannutone_Overture_IP.zip
+research/elan-driver/unpacked/
+
+# Probe output (may contain home/device IDs)
+/tmp/broan-overture/
+research/probe-output/

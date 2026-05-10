@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Broan-NuTone Overture",
+        "data": {
+          "username": "Email",
+          "password": "Password"
+        }
+      },
+      "home": {
+        "title": "Select home",
+        "data": {
+          "home_id": "Home"
+        }
+      },
+      "reauth_confirm": {
+        "title": "[%key:common::config_flow::title::reauth%]",
+        "description": "The Broan-NuTone Overture integration needs to re-authenticate your account.",
+        "data": {
+          "username": "Email",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect",
+      "invalid_auth": "Invalid authentication",
+      "no_homes": "No homes were found for this account",
+      "wrong_account": "The account does not have access to this Overture home",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "This Overture home is already configured",
+      "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connected": {
+        "name": "Connected"
+      },
+      "bath_fan_running": {
+        "name": "Bath fan running"
+      }
+    },
+    "sensor": {
+      "indoor_air_quality_index": {
+        "name": "IAQ"
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "humidity": {
+        "name": "Humidity"
+      },
+      "carbon_dioxide": {
+        "name": "CO2"
+      },
+      "total_volatile_organic_compounds": {
+        "name": "TVOC"
+      },
+      "pm25": {
+        "name": "PM2.5"
+      }
+    }
+  }
+}
