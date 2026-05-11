@@ -43,6 +43,8 @@ cp -r ha-broan-overture/custom_components/broan_overture custom_components/
 
 The config flow asks for the email and password you use in the Broan Overture mobile app. Credentials are exchanged for an OAuth refresh token immediately; the password is never stored. If the refresh token later becomes invalid (password change, force-logout, etc.) Home Assistant will prompt you to reauthenticate.
 
+If another client logs in or refreshes the same Broan account, Broan may invalidate existing access tokens. The integration handles that by refreshing once and retrying the poll before asking Home Assistant to reauthenticate.
+
 If your account contains more than one home, you'll be asked which one to add. To add another, just run the config flow again.
 
 ## Requirements

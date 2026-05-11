@@ -56,23 +56,43 @@ class BroanOvertureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Fetch latest state from the API."""
         try:
             await self._async_refresh_if_needed()
-            payload = await self._api.async_get_all_device_details(
-                self._access_token,
-                self._token_type,
-                self.home_id,
-            )
         except BroanOvertureAuthError as err:
             raise ConfigEntryAuthFailed("Authentication failed") from err
         except BroanOvertureError as err:
             raise UpdateFailed(str(err)) from err
 
+        try:
+            payload = await self._async_fetch_device_details()
+        except BroanOvertureAuthError:
+            try:
+                await self._async_refresh_token()
+                payload = await self._async_fetch_device_details()
+            except BroanOvertureAuthError as err:
+                raise ConfigEntryAuthFailed("Authentication failed") from err
+            except BroanOvertureError as err:
+                raise UpdateFailed(str(err)) from err
+        except BroanOvertureError as err:
+            raise UpdateFailed(str(err)) from err
+
         return _parse_device_details(payload)
+
+    async def _async_fetch_device_details(self) -> dict[str, Any]:
+        """Fetch device details with the current access token."""
+        return await self._api.async_get_all_device_details(
+            self._access_token,
+            self._token_type,
+            self.home_id,
+        )
 
     async def _async_refresh_if_needed(self) -> None:
         """Refresh the access token shortly before expiry."""
         if time.time() < self._expires_at - 120:
             return
 
+        await self._async_refresh_token()
+
+    async def _async_refresh_token(self) -> None:
+        """Refresh and persist OAuth tokens."""
         token = await self._api.async_refresh_token(self._refresh_token)
         self._access_token = token[CONF_ACCESS_TOKEN]
         self._refresh_token = token[CONF_REFRESH_TOKEN]

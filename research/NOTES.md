@@ -170,6 +170,33 @@ python3 research/broan_overture_probe.py --save-dir /tmp/broan-overture
 5. Sensor entities first: IAQ, humidity, CO2, TVOC, PM2.5, temperature (per-device unique IDs)
 6. Add controls only after reads are stable: LED intensity, DnD, sensitivity, relay/fan commands
 
+## History endpoint findings
+
+The per-device history endpoint works for a subset of properties:
+
+```text
+GET thingworx/user/device/history/{deviceId}
+home_id: <home id>
+propertyName=CO2|TVOC
+startDate=<epoch ms or accepted date string>
+endDate=<epoch ms or accepted date string>
+```
+
+For CO2 and TVOC, the endpoint returned timestamped points at about 10-second resolution for the tested one-hour window. Several likely property names for temperature, humidity/RH, PM2.5, and device IAQ returned `Data not found`, so they should stay on normal polling unless another internal property name is confirmed.
+
+Home-level history also works:
+
+```text
+GET thingworx/admin/GetHomeHistoricalData
+home_id: <home id>
+startDate=<...>
+endDate=<...>
+```
+
+That endpoint returned home IAQ values at an irregular/change-triggered cadence. `GetRoomsHistoricalData` returned only one current-looking point in the live probe and is not useful for backfill yet.
+
+For a v0.2 Home Assistant backfill, prefer importing CO2, TVOC, and home IAQ into long-term statistics. Do not try to inject recorder states directly.
+
 ## Repo layout
 ```
 research/

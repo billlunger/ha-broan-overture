@@ -269,12 +269,17 @@ def call_read_endpoint(
     debug: bool,
     save_dir: Path | None,
     payloads: list[Any],
+    params: dict[str, Any] | None = None,
+    print_limit: int | None = None,
 ) -> Any | None:
     print(f"\n=== {label} ===")
+    if params:
+        print(f"  params: {params}")
     try:
         payload = request_json(
             "GET",
             path,
+            params=params,
             authorization=auth,
             home_id=home_id,
             timeout=timeout,
@@ -286,7 +291,11 @@ def call_read_endpoint(
 
     payloads.append(payload)
     save_payload(save_dir, label, payload)
-    print(dump_json(payload))
+    rendered = dump_json(payload)
+    if print_limit is not None and len(rendered) > print_limit:
+        print(rendered[:print_limit] + f"\n... [truncated, full body saved to {label}.json]")
+    else:
+        print(rendered)
     return payload
 
 
@@ -307,6 +316,17 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=20,
         help="Maximum number of discovered devices to fetch individually.",
+    )
+    parser.add_argument(
+        "--history",
+        action="store_true",
+        help="Probe the history endpoints (last 1 hour) for response shape.",
+    )
+    parser.add_argument(
+        "--history-hours",
+        type=int,
+        default=1,
+        help="How many hours of history to request (default 1).",
     )
     return parser.parse_args()
 
@@ -424,8 +444,144 @@ def main() -> int:
                 payloads=payloads,
             )
 
+    if args.history and selected_home_id:
+        probe_history(
+            auth=auth,
+            home_id=selected_home_id,
+            payloads=payloads,
+            hours_back=args.history_hours,
+            save_dir=args.save_dir,
+            timeout=args.timeout,
+            debug=args.debug,
+        )
+
     print("\nProbe complete.")
     return 0
+
+
+def probe_history(
+    *,
+    auth: str,
+    home_id: str,
+    payloads: list[Any],
+    hours_back: int,
+    save_dir: Path | None,
+    timeout: int,
+    debug: bool,
+) -> None:
+    """Probe the three history endpoints with both epoch-ms and ISO date formats."""
+    print(f"\n=== probing history endpoints (last {hours_back}h) ===")
+
+    now_epoch = time.time()
+    start_epoch = now_epoch - (hours_back * 3600)
+    now_ms = int(now_epoch * 1000)
+    start_ms = int(start_epoch * 1000)
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(now_epoch))
+    start_iso = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(start_epoch))
+
+    # Pick the first sensor-like device and the first room from prior payloads.
+    devices = extract_devices(payloads)
+    first_device_id = devices[0]["device_id"] if devices else None
+    first_device_category: str | None = None
+    if first_device_id:
+        for payload in payloads:
+            for dct in walk_dicts(payload):
+                if str(dct.get("deviceId")) == first_device_id:
+                    first_device_category = dct.get("deviceCategory")
+                    break
+            if first_device_category:
+                break
+
+    first_room_id: str | None = None
+    for payload in payloads:
+        for dct in walk_dicts(payload):
+            if dct.get("roomId") is not None and dct.get("roomName") is not None:
+                first_room_id = str(dct["roomId"])
+                break
+        if first_room_id:
+            break
+
+    print(f"  device: {first_device_id} ({first_device_category})")
+    print(f"  room:   {first_room_id}")
+
+    # Home-wide history — no propertyName needed; simplest shape to confirm endpoint family works.
+    for fmt_label, start, end in (
+        ("epoch_ms", start_ms, now_ms),
+        ("iso", start_iso, now_iso),
+    ):
+        call_read_endpoint(
+            f"history_home_{fmt_label}",
+            "thingworx/admin/GetHomeHistoricalData",
+            auth=auth,
+            home_id=home_id,
+            timeout=timeout,
+            debug=debug,
+            save_dir=save_dir,
+            payloads=payloads,
+            print_limit=4000,
+            params={"startDate": start, "endDate": end},
+        )
+
+    # Room-wide history.
+    if first_room_id:
+        for fmt_label, start, end in (
+            ("epoch_ms", start_ms, now_ms),
+            ("iso", start_iso, now_iso),
+        ):
+            call_read_endpoint(
+                f"history_room_{fmt_label}",
+                "thingworx/admin/GetRoomsHistoricalData",
+                auth=auth,
+                home_id=home_id,
+                timeout=timeout,
+                debug=debug,
+                save_dir=save_dir,
+                payloads=payloads,
+                params={
+                    "roomId": first_room_id,
+                    "startDate": start,
+                    "endDate": end,
+                },
+            )
+
+    # Per-device per-property history. Try a few likely property-name variants
+    # since we don't know which casing ThingWorx wants.
+    if first_device_id:
+        # Property-name casing follows GetThresholdValues conventions (SHOUTING_SNAKE).
+        # Humidity = RH (Relative Humidity), PM2.5 = PM25. Temperature has no threshold
+        # prefix to crib from, so we try both forms.
+        # CO2 + TVOC are confirmed. From the snapshot's slope fields
+        # (slopeCO2/slopeRH/slopeTVOC/slopeTmp) the canonical names are
+        # CO2/RH/TVOC/Tmp — try mixed-case + several variants for the unknowns.
+        property_candidates = [
+            "CO2",
+            "TVOC",
+            "Tmp",        # matches slopeTmp
+            "tmp",
+            "Humidity",
+            "humidity",
+            "Pm25",
+            "Pm2_5",
+            "PM2_5",
+            "Iaq",
+            "IAQ_INDEX_VALUE",
+        ]
+        for prop in property_candidates:
+            call_read_endpoint(
+                f"history_device_{first_device_id}_{prop}",
+                f"thingworx/user/device/history/{urllib.parse.quote(first_device_id, safe='')}",
+                auth=auth,
+                home_id=home_id,
+                timeout=timeout,
+                debug=debug,
+                save_dir=save_dir,
+                payloads=payloads,
+                params={
+                    "propertyName": prop,
+                    "startDate": start_ms,
+                    "endDate": now_ms,
+                },
+            )
 
 
 if __name__ == "__main__":
