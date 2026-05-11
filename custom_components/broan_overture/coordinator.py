@@ -84,6 +84,36 @@ class BroanOvertureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.home_id,
         )
 
+    async def async_get_device_history(
+        self,
+        device_id: str,
+        property_name: str,
+        start_ms: int,
+        end_ms: int,
+    ) -> list[dict[str, Any]]:
+        """Fetch device history with refresh-on-401 retry."""
+        try:
+            return await self._api.async_get_device_history(
+                self._access_token,
+                self._token_type,
+                self.home_id,
+                device_id,
+                property_name,
+                start_ms,
+                end_ms,
+            )
+        except BroanOvertureAuthError:
+            await self._async_refresh_token()
+            return await self._api.async_get_device_history(
+                self._access_token,
+                self._token_type,
+                self.home_id,
+                device_id,
+                property_name,
+                start_ms,
+                end_ms,
+            )
+
     async def _async_refresh_if_needed(self) -> None:
         """Refresh the access token shortly before expiry."""
         if time.time() < self._expires_at - 120:

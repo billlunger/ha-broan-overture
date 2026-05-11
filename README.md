@@ -6,18 +6,20 @@ Unofficial Home Assistant integration for the [Broan-NuTone Overture](https://br
 
 ## What it does
 
-Polls the Broan Overture cloud every 60 seconds and exposes each device as a Home Assistant device with sensors for the available air quality metrics. Wall Controls that drive a bath fan also get a connectivity and fan-running binary sensor.
+Polls the Broan Overture cloud every 30 seconds and exposes each device as a Home Assistant device with sensors for the available air quality metrics. Wall Controls that drive a bath fan also get a connectivity and fan-running binary sensor.
+
+In addition to live state polling, a separate **statistics backfill** runs every 5 minutes: it fetches Broan's native ~10-second-resolution history for CO2 and TVOC and imports it into Home Assistant's long-term statistics layer (5-minute buckets). The first run after install backfills the previous 24 hours. After that, you get full-fidelity CO2 and TVOC history on the entity's **Statistics** tab and on Statistics dashboard cards, regardless of polling cadence. The other measurements (temperature, humidity, PM2.5, per-device IAQ) are not exposed by Broan's history endpoint and remain polling-only.
 
 **Supported hardware** (anything that talks to the Overture cloud should work — these are the device categories the integration knows about):
 
-| Category | Sensors exposed |
-|---|---|
-| Room Sensor (`BIAQRS100`) | IAQ, temperature, humidity, CO2, TVOC, PM2.5, connectivity |
-| Hardwired Sensor | IAQ, temperature, humidity, CO2, TVOC, PM2.5, connectivity |
-| Wall Control (`BIAQWC100P`) | IAQ, temperature, humidity, CO2, TVOC, connectivity, bath fan running |
-| Smart Plug (`BIAQSP100P`) | connectivity |
+| Category | Sensors exposed | History backfill |
+|---|---|---|
+| Room Sensor (`BIAQRS100`) | IAQ, temperature, humidity, CO2, TVOC, PM2.5, connectivity | CO2, TVOC |
+| Hardwired Sensor | IAQ, temperature, humidity, CO2, TVOC, PM2.5, connectivity | CO2, TVOC |
+| Wall Control (`BIAQWC100P`) | IAQ, temperature, humidity, CO2, TVOC, connectivity, bath fan running | CO2, TVOC |
+| Smart Plug (`BIAQSP100P`) | connectivity | — |
 
-**v0.1.0 is read-only.** No fan control, DnD, sensitivity, or LED-intensity writes yet — those endpoints exist in the API and are planned for v0.2.
+**Read-only.** No fan control, DnD, sensitivity, or LED-intensity writes yet — those endpoints exist in the API and are planned for a future release.
 
 ## Install
 

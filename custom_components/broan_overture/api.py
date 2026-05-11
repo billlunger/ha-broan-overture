@@ -103,6 +103,40 @@ class BroanOvertureApi:
             return payload
         raise BroanOvertureError("Unexpected device details response")
 
+    async def async_get_device_history(
+        self,
+        access_token: str,
+        token_type: str,
+        home_id: str,
+        device_id: str,
+        property_name: str,
+        start_ms: int,
+        end_ms: int,
+    ) -> list[dict[str, Any]]:
+        """Return per-property time-series points for a device.
+
+        Broan exposes history only for CO2 and TVOC; other propertyName values
+        return HTTP 400 "Data not found". Response shape is
+        {"deviceHistoryData": [{"timestamp": <epoch_ms>, "value": <float>}, ...]}
+        at roughly 10-second resolution.
+        """
+        payload = await self._request(
+            "GET",
+            f"thingworx/user/device/history/{device_id}",
+            params={
+                "propertyName": property_name,
+                "startDate": start_ms,
+                "endDate": end_ms,
+            },
+            authorization=_bearer_authorization(access_token, token_type),
+            home_id=home_id,
+        )
+        if isinstance(payload, dict):
+            points = payload.get("deviceHistoryData")
+            if isinstance(points, list):
+                return points
+        return []
+
     async def _request(
         self,
         method: str,
