@@ -45,9 +45,28 @@ cp -r ha-broan-overture/custom_components/broan_overture custom_components/
 
 The config flow asks for the email and password you use in the Broan Overture mobile app. Credentials are exchanged for an OAuth refresh token immediately; the password is never stored. If the refresh token later becomes invalid (password change, force-logout, etc.) Home Assistant will prompt you to reauthenticate.
 
-If another client logs in or refreshes the same Broan account, Broan may invalidate existing access tokens. The integration handles that by refreshing once and retrying the poll before asking Home Assistant to reauthenticate.
+If another client logs in or refreshes the same Broan account, Broan may invalidate existing access tokens. The integration handles that by refreshing once and retrying the poll before asking Home Assistant to reauthenticate. It also performs a proactive refresh roughly once per day after a successful poll, which keeps Broan's refresh token rotating without storing your Broan password in Home Assistant.
 
 If your account contains more than one home, you'll be asked which one to add. To add another, just run the config flow again.
+
+## Testing auth recovery
+
+You can force-test the refresh-on-401 recovery path without waiting for Broan to expire a token. The safe test is to corrupt only Home Assistant's stored Broan access token and leave the refresh token intact.
+
+1. Stop Home Assistant.
+2. Back up your HA config directory, or at least `.storage/core.config_entries`.
+3. From this repo, run:
+
+```bash
+python3 scripts/invalidate_broan_access_token.py /path/to/ha/config --yes
+```
+
+4. Start Home Assistant.
+5. Watch the Broan Overture integration for one or two poll intervals.
+
+Expected result: the first poll gets rejected, the integration refreshes the token, retries the request, and the entities recover without a reauth prompt. The script creates a timestamped backup next to `core.config_entries` before writing.
+
+Do not corrupt the refresh token for this test. If the refresh token is invalid, Home Assistant should still ask for reauth because the integration does not store your Broan password.
 
 ## Requirements
 

@@ -18,6 +18,7 @@ from .const import (
     CONF_EXPIRES_AT,
     CONF_HOME_ID,
     CONF_HOME_NAME,
+    CONF_REFRESHED_AT,
     CONF_REFRESH_TOKEN,
     CONF_TOKEN_TYPE,
     DOMAIN,
@@ -145,6 +146,7 @@ class BroanOvertureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if matching_home is None:
                     errors["base"] = "wrong_account"
                 else:
+                    refreshed_at = time.time()
                     await self.async_set_unique_id(f"{username.lower()}:{home_id}")
                     self._abort_if_unique_id_mismatch()
                     return self.async_update_reload_and_abort(
@@ -158,8 +160,9 @@ class BroanOvertureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             CONF_ACCESS_TOKEN: token[CONF_ACCESS_TOKEN],
                             CONF_REFRESH_TOKEN: token[CONF_REFRESH_TOKEN],
                             CONF_TOKEN_TYPE: token.get(CONF_TOKEN_TYPE, "Bearer"),
-                            CONF_EXPIRES_AT: time.time()
+                            CONF_EXPIRES_AT: refreshed_at
                             + int(token.get("expires_in", 0)),
+                            CONF_REFRESHED_AT: refreshed_at,
                         },
                     )
 
@@ -187,6 +190,7 @@ class BroanOvertureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         home_id = str(home[CONF_HOME_ID])
         home_name = home.get(CONF_HOME_NAME, home_id)
+        refreshed_at = time.time()
         await self.async_set_unique_id(f"{self._username.lower()}:{home_id}")
         self._abort_if_unique_id_configured()
 
@@ -199,7 +203,8 @@ class BroanOvertureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_ACCESS_TOKEN: self._token[CONF_ACCESS_TOKEN],
                 CONF_REFRESH_TOKEN: self._token[CONF_REFRESH_TOKEN],
                 CONF_TOKEN_TYPE: self._token.get(CONF_TOKEN_TYPE, "Bearer"),
-                CONF_EXPIRES_AT: time.time()
+                CONF_EXPIRES_AT: refreshed_at
                 + int(self._token.get("expires_in", 0)),
+                CONF_REFRESHED_AT: refreshed_at,
             },
         )
