@@ -47,6 +47,8 @@ The config flow asks for the email and password you use in the Broan Overture mo
 
 If another client logs in or refreshes the same Broan account, Broan may invalidate existing access tokens. The integration handles that by refreshing once and retrying the poll before asking Home Assistant to reauthenticate. It also performs a proactive refresh roughly once per day after a successful poll, which keeps Broan's refresh token rotating without storing your Broan password in Home Assistant.
 
+Some Broan API paths return `HTTP 400` instead of `401/403` when the access token is stale. Version 0.2.2 treats token-related 400 responses, plus a single 400 from the setup poll, as a stale-token signal and refreshes once before failing setup.
+
 If your account contains more than one home, you'll be asked which one to add. To add another, just run the config flow again.
 
 ## Testing auth recovery

@@ -12,7 +12,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import BroanOvertureApi, BroanOvertureAuthError, BroanOvertureError
+from .api import (
+    BroanOvertureApi,
+    BroanOvertureAuthError,
+    BroanOvertureError,
+    BroanOvertureHttpError,
+)
 from .const import (
     CONF_ACCESS_TOKEN,
     CONF_EXPIRES_AT,
@@ -73,6 +78,18 @@ class BroanOvertureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise ConfigEntryAuthFailed("Authentication failed") from err
             except BroanOvertureError as err:
                 raise UpdateFailed(str(err)) from err
+        except BroanOvertureHttpError as err:
+            if err.status != 400:
+                raise UpdateFailed(str(err)) from err
+            try:
+                await self._async_refresh_token(
+                    stale_access_token=self._access_token,
+                )
+                payload = await self._async_fetch_device_details()
+            except BroanOvertureAuthError as auth_err:
+                raise ConfigEntryAuthFailed("Authentication failed") from auth_err
+            except BroanOvertureError as retry_err:
+                raise UpdateFailed(str(retry_err)) from retry_err
         except BroanOvertureError as err:
             raise UpdateFailed(str(err)) from err
 

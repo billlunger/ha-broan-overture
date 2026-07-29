@@ -25,6 +25,15 @@ class BroanOvertureAuthError(BroanOvertureError):
     """Authentication failed."""
 
 
+class BroanOvertureHttpError(BroanOvertureError):
+    """HTTP error from the Overture API."""
+
+    def __init__(self, status: int, body: str) -> None:
+        super().__init__(f"HTTP {status}: {_trim_error_body(body)}")
+        self.status = status
+        self.body = body
+
+
 class BroanOvertureApi:
     """Small wrapper around the Overture REST API."""
 
@@ -170,10 +179,13 @@ class BroanOvertureApi:
                 timeout=REQUEST_TIMEOUT,
             ) as response:
                 body = await response.text()
-                if response.status in (401, 403):
+                if _is_auth_error(response.status, body, path):
                     raise BroanOvertureAuthError(body)
-                response.raise_for_status()
+                if response.status >= 400:
+                    raise BroanOvertureHttpError(response.status, body)
         except BroanOvertureAuthError:
+            raise
+        except BroanOvertureHttpError:
             raise
         except ClientResponseError as err:
             raise BroanOvertureError(f"HTTP {err.status}: {err.message}") from err
@@ -195,3 +207,36 @@ def _basic_authorization() -> str:
 
 def _bearer_authorization(access_token: str, token_type: str) -> str:
     return f"{token_type or 'Bearer'} {access_token}"
+
+
+def _is_auth_error(status: int, body: str, path: str) -> bool:
+    """Return whether the API error is an auth/token failure."""
+    if status in (401, 403):
+        return True
+    if status == 400 and path.lstrip("/").startswith("oauth/token"):
+        return True
+    if status != 400:
+        return False
+
+    lowered = body.lower()
+    return "token" in lowered and any(
+        marker in lowered
+        for marker in (
+            "access",
+            "auth",
+            "bearer",
+            "expired",
+            "invalid",
+            "unauthorized",
+        )
+    )
+
+
+def _trim_error_body(body: str) -> str:
+    """Return a readable single-line API error body."""
+    cleaned = " ".join(body.strip().split())
+    if not cleaned:
+        return ""
+    if len(cleaned) > 500:
+        return cleaned[:497] + "..."
+    return cleaned
