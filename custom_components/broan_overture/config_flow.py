@@ -6,7 +6,6 @@ import time
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
@@ -18,8 +17,8 @@ from .const import (
     CONF_EXPIRES_AT,
     CONF_HOME_ID,
     CONF_HOME_NAME,
-    CONF_REFRESHED_AT,
     CONF_REFRESH_TOKEN,
+    CONF_REFRESHED_AT,
     CONF_TOKEN_TYPE,
     DOMAIN,
 )
@@ -33,6 +32,7 @@ class BroanOvertureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._token: dict[str, Any] | None = None
         self._username: str | None = None
+        self._password: str | None = None
         self._homes: list[dict[str, Any]] = []
         self._reauth_entry: ConfigEntry | None = None
 
@@ -64,6 +64,7 @@ class BroanOvertureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 else:
                     self._token = token
                     self._username = username
+                    self._password = user_input[CONF_PASSWORD]
                     self._homes = homes
                     if len(homes) == 1:
                         return await self._async_create_entry(homes[0])
@@ -153,6 +154,7 @@ class BroanOvertureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         entry,
                         data_updates={
                             CONF_USERNAME: username,
+                            CONF_PASSWORD: user_input[CONF_PASSWORD],
                             CONF_HOME_NAME: matching_home.get(
                                 CONF_HOME_NAME,
                                 entry.data.get(CONF_HOME_NAME, home_id),
@@ -187,6 +189,7 @@ class BroanOvertureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Create the config entry."""
         assert self._token is not None
         assert self._username is not None
+        assert self._password is not None
 
         home_id = str(home[CONF_HOME_ID])
         home_name = home.get(CONF_HOME_NAME, home_id)
@@ -198,13 +201,13 @@ class BroanOvertureConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             title=str(home_name),
             data={
                 CONF_USERNAME: self._username,
+                CONF_PASSWORD: self._password,
                 CONF_HOME_ID: home_id,
                 CONF_HOME_NAME: home_name,
                 CONF_ACCESS_TOKEN: self._token[CONF_ACCESS_TOKEN],
                 CONF_REFRESH_TOKEN: self._token[CONF_REFRESH_TOKEN],
                 CONF_TOKEN_TYPE: self._token.get(CONF_TOKEN_TYPE, "Bearer"),
-                CONF_EXPIRES_AT: refreshed_at
-                + int(self._token.get("expires_in", 0)),
+                CONF_EXPIRES_AT: refreshed_at + int(self._token.get("expires_in", 0)),
                 CONF_REFRESHED_AT: refreshed_at,
             },
         )

@@ -43,11 +43,15 @@ cp -r ha-broan-overture/custom_components/broan_overture custom_components/
 
 ## Configuration
 
-The config flow asks for the email and password you use in the Broan Overture mobile app. Credentials are exchanged for an OAuth refresh token immediately; the password is never stored. If the refresh token later becomes invalid (password change, force-logout, etc.) Home Assistant will prompt you to reauthenticate.
+The config flow asks for the email and password you use in the Broan Overture mobile app. Credentials are exchanged for OAuth tokens immediately. The password is stored in Home Assistant's config entry so the integration can obtain a fresh token set automatically when Broan invalidates its refresh token. Home Assistant will only prompt you to reauthenticate if the stored password no longer works or the account no longer has access to the configured home.
 
-If another client logs in or refreshes the same Broan account, Broan may invalidate existing access tokens. The integration handles that by refreshing once and retrying the poll before asking Home Assistant to reauthenticate. It also performs a proactive refresh roughly once per day after a successful poll, which keeps Broan's refresh token rotating without storing your Broan password in Home Assistant.
+If another client logs in or refreshes the same Broan account, Broan may invalidate existing access and refresh tokens. The integration handles that by refreshing once and retrying the poll. If Broan rejects the refresh token too, the integration uses the credential stored in the Home Assistant config entry to sign in again, saves the replacement tokens, and retries the poll. It also performs a proactive refresh roughly once per day after a successful poll.
 
-Some Broan API paths return `HTTP 400` instead of `401/403` when the access token is stale. Version 0.2.2 treats token-related 400 responses, plus a single 400 from the setup poll, as a stale-token signal and refreshes once before failing setup.
+Home Assistant stores config-entry data in its protected `.storage` directory. Anyone with access to the Home Assistant host or a full unencrypted backup may be able to read the saved credential; protect both accordingly.
+
+Some Broan API paths return `HTTP 400` instead of `401/403` when the access token is stale. Version 0.3.0 treats token-related 400 responses, plus a single 400 from the setup poll, as a stale-token signal and refreshes once before failing setup. If Broan has also invalidated the refresh token, the integration automatically performs a password grant, persists the replacement token set, and retries without user interaction.
+
+Existing installations upgrading from 0.2.x need to complete reauthentication one final time so Home Assistant can save the password for automatic recovery. After that migration, routine Broan token invalidation no longer requires password entry.
 
 If your account contains more than one home, you'll be asked which one to add. To add another, just run the config flow again.
 
@@ -68,7 +72,7 @@ python3 scripts/invalidate_broan_access_token.py /path/to/ha/config --yes
 
 Expected result: the first poll gets rejected, the integration refreshes the token, retries the request, and the entities recover without a reauth prompt. The script creates a timestamped backup next to `core.config_entries` before writing.
 
-Do not corrupt the refresh token for this test. If the refresh token is invalid, Home Assistant should still ask for reauth because the integration does not store your Broan password.
+Do not corrupt the refresh token during this access-token-only test. After an existing 0.2.x installation completes its one-time reauthentication migration, version 0.3.0 can recover from an invalid refresh token by signing in with the credential stored in Home Assistant.
 
 ## Requirements
 

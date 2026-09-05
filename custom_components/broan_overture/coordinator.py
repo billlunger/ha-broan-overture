@@ -8,6 +8,7 @@ import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -23,8 +24,8 @@ from .const import (
     CONF_EXPIRES_AT,
     CONF_HOME_ID,
     CONF_HOME_NAME,
-    CONF_REFRESHED_AT,
     CONF_REFRESH_TOKEN,
+    CONF_REFRESHED_AT,
     CONF_TOKEN_TYPE,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
@@ -55,6 +56,8 @@ class BroanOvertureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._api = api
         self._refresh_lock = asyncio.Lock()
+        self._username = config_entry.data.get(CONF_USERNAME)
+        self._password = config_entry.data.get(CONF_PASSWORD)
         self._access_token = config_entry.data[CONF_ACCESS_TOKEN]
         self._refresh_token = config_entry.data[CONF_REFRESH_TOKEN]
         self._token_type = config_entry.data.get(CONF_TOKEN_TYPE, "Bearer")
@@ -70,7 +73,7 @@ class BroanOvertureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             payload = await self._async_fetch_device_details()
         except BroanOvertureAuthError:
             try:
-                await self._async_refresh_token(
+                await self._async_recover_token(
                     stale_access_token=self._access_token,
                 )
                 payload = await self._async_fetch_device_details()
@@ -82,7 +85,7 @@ class BroanOvertureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if err.status != 400:
                 raise UpdateFailed(str(err)) from err
             try:
-                await self._async_refresh_token(
+                await self._async_recover_token(
                     stale_access_token=self._access_token,
                 )
                 payload = await self._async_fetch_device_details()
@@ -123,7 +126,7 @@ class BroanOvertureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 end_ms,
             )
         except BroanOvertureAuthError:
-            await self._async_refresh_token(stale_access_token=self._access_token)
+            await self._async_recover_token(stale_access_token=self._access_token)
             return await self._api.async_get_device_history(
                 self._access_token,
                 self._token_type,
@@ -140,7 +143,7 @@ class BroanOvertureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
 
         try:
-            await self._async_refresh_token(only_if_due=True)
+            await self._async_recover_token(only_if_due=True)
         except BroanOvertureError as err:
             self._next_refresh_attempt_at = (
                 time.time() + FAILED_REFRESH_RETRY_INTERVAL.total_seconds()
@@ -160,17 +163,15 @@ class BroanOvertureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return True
         if not self._refreshed_at:
             return True
-        return now >= (
-            self._refreshed_at + PROACTIVE_REFRESH_INTERVAL.total_seconds()
-        )
+        return now >= (self._refreshed_at + PROACTIVE_REFRESH_INTERVAL.total_seconds())
 
-    async def _async_refresh_token(
+    async def _async_recover_token(
         self,
         *,
         stale_access_token: str | None = None,
         only_if_due: bool = False,
     ) -> None:
-        """Refresh and persist OAuth tokens."""
+        """Refresh OAuth tokens, falling back to a password grant."""
         async with self._refresh_lock:
             if stale_access_token is not None and (
                 self._access_token != stale_access_token
@@ -179,11 +180,26 @@ class BroanOvertureCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if only_if_due and not self._should_refresh_token():
                 return
 
-            token = await self._api.async_refresh_token(self._refresh_token)
+            try:
+                token = await self._api.async_refresh_token(self._refresh_token)
+            except BroanOvertureAuthError:
+                if not self._username or not self._password:
+                    raise
+                _LOGGER.info(
+                    "Broan refresh token was rejected; recovering with the stored "
+                    "account credential"
+                )
+                token = await self._api.async_login(
+                    self._username,
+                    self._password,
+                )
             refreshed_at = time.time()
 
             self._access_token = token[CONF_ACCESS_TOKEN]
-            self._refresh_token = token[CONF_REFRESH_TOKEN]
+            self._refresh_token = token.get(
+                CONF_REFRESH_TOKEN,
+                self._refresh_token,
+            )
             self._token_type = token.get(CONF_TOKEN_TYPE, "Bearer")
             self._expires_at = refreshed_at + int(token.get("expires_in", 0))
             self._refreshed_at = refreshed_at
